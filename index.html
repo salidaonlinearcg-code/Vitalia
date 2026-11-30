@@ -133,6 +133,7 @@
                         <option value="T2">Coordenadas T2</option>
                         <option value="SC">Coordenadas SC</option>
                         <option value="T3">Coordenadas T3</option>
+                    </select>
                    <label for="atributo">Atributo</label>
                     <select id="atributo">
                         <option value="">Seleccionar atributo</option>
@@ -224,11 +225,8 @@
         
         //funcion para determinar el estado de cada punto. con los datos de google sheets y los datos de qgis2web
         function estado(feature) {
-            const id = String(feature.get("id") || "").trim().toUpperCase();//obtiene el id del punto y lo normaliza
-            const d = datosSheets[id];//busca el id en los datos de google sheets
-
-            const k = d ? d.k : feature.get("FechaFundido") ?? feature.get("FechaFundi");
-            const l = d ? d.l : feature.get("FechaReplanteo") ?? feature.get("FechaRepla");
+            const k = obtenerFechaFundido(feature);
+            const l = obtenerFechaReplanteo(feature);
 
             if (tieneFechaFundido(k)) return "FUNDIDO";//si existe una fecha de fundido válida, el estado es FUNDIDO
             if (tieneFechaFundido(l)) return "EJECUCION";//si existe una fecha de replanteo válida, el estado es EJECUCION
@@ -238,7 +236,17 @@
         function obtenerFechaFundido(feature) {
             const id = String(feature.get("id") || "").trim().toUpperCase();
             const datos = datosSheets[id];
-            return datos ? datos.k : feature.get("FechaFundido") ?? feature.get("FechaFundi");
+            return datos && tieneFechaFundido(datos.k)
+                ? datos.k
+                : feature.get("FechaFundido") ?? feature.get("FechaFundi");
+        }
+
+        function obtenerFechaReplanteo(feature) {
+            const id = String(feature.get("id") || "").trim().toUpperCase();
+            const datos = datosSheets[id];
+            return datos && tieneFechaFundido(datos.l)
+                ? datos.l
+                : feature.get("FechaReplanteo") ?? feature.get("FechaRepla");
         }
 
         function convertirFecha(valor) {
@@ -389,6 +397,7 @@
         async function actualizarSheets() {
             try {
                 const r = await fetch(urlSheets + "&t=" + Date.now());
+                if (!r.ok) throw new Error(`Google Sheets respondió con estado ${r.status}`);
                 const t = await r.text();
                 const j = JSON.parse(t.slice(t.indexOf("(") + 1, t.lastIndexOf(")")));
 
@@ -576,16 +585,9 @@
             encontrados.forEach(({torre:piso, feature}) => {//recorre los puntos encontrados y crea un elemento para cada uno de ellos con su informacion y un boton para seleccionarlo en el mapa
                 const datos = feature.getProperties();//obtiene las propiedades del punto
 
-                const id = String(datos.id || "").trim().toUpperCase();//obtiene el id del punto y lo normaliza para que sea consistente con los datos de qgis2web y google sheets
-                const sheet = datosSheets[id];//busca el id del punto en los datos de google sheets para obtener la fecha de fundido y la fecha de replanteo
-                //si el id del punto no se encuentra en los datos de google sheets, utiliza los datos de qgis2web para obtener la fecha de fundido 
-                const fechaFundido = sheet
-                    ? sheet.k
-                    : datos.FechaFundido ?? datos.FechaFundi;
-                //si el id del punto no se encuentra en los datos de google sheets, utiliza los datos de qgis2web para obtener la fecha de replanteo
-                const fechaReplanteo = sheet
-                    ? sheet.l
-                    : datos.FechaReplanteo ?? datos.FechaRepla;
+                // Google Sheets tiene prioridad; QGIS queda como respaldo si falta el dato.
+                const fechaFundido = obtenerFechaFundido(feature);
+                const fechaReplanteo = obtenerFechaReplanteo(feature);
 
                 const item = document.createElement("button");//crea un elemento de boton para cada punto encontrado
                 item.type = "button";//asigna el tipo de boton al elemento
