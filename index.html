@@ -133,9 +133,13 @@
                         <option value="T2">Coordenadas T2</option>
                         <option value="SC">Coordenadas SC</option>
                         <option value="T3">Coordenadas T3</option>
+                   <label for="atributo">Atributo</label>
+                    <select id="atributo">
+                        <option value="">Seleccionar atributo</option>
+                        <option value="id">ID del pilote</option>
+                        <option value="fechaFundido">Fecha de fundido</option>
+                        <option value="fechaReplanteo">Fecha de replanteo</option>
                     </select>
-                    <label for="atributo">Atributo</label>
-                    <select id="atributo"><option value="">Cualquier atributo</option></select>
                     <label for="consulta">Valor a buscar</label>
                     <input id="consulta" type="search" placeholder="Ej.: 3-nov-26 o T1-111">
                     <div class="buttons">
@@ -540,10 +544,27 @@
             const texto = normalizar(document.getElementById("consulta").value);//obtiene el valor del filtro de texto y lo normaliza
             const encontrados = puntos.filter(({torre:piso, feature}) => {//filtra los puntos segun los criterios de busqueda
                 if (torre && torre !== piso) return false;//si el filtro de torre no es vacio y no coincide con la torre del punto, no lo incluye en los resultados
-                const propiedades = feature.getProperties();//obtiene las propiedades del punto
-                const valores = campo ? [propiedades[campo]] : Object.values(propiedades);//si el filtro de atributo no es vacio, obtiene el valor del atributo del punto, si no, obtiene todos los valores de las propiedades del punto
-                return !texto || valores.some(valor => normalizar(valor).includes(texto));//si el filtro de texto no es vacio, verifica si alguno de los valores de las propiedades del punto contiene el texto de busqueda
-            });
+                const propiedades = feature.getProperties();
+                const id = String(propiedades.id || "").trim().toUpperCase();
+                const sheet = datosSheets[id] || {};
+                
+                const valores = {
+                    id: [propiedades.id],
+                    fechaFundido: [
+                        sheet.k,
+                        propiedades.FechaFundido,
+                        propiedades.FechaFundi
+                    ],
+                    fechaReplanteo: [
+                        sheet.l,
+                        propiedades.FechaReplanteo,
+                        propiedades.FechaRepla
+                    ]
+                }[campo] || [];
+                
+                return !texto || valores.some(valor =>
+                    normalizar(valor).includes(texto)
+                );            });
             document.getElementById("totalResultados").textContent = encontrados.length;//actualiza el contador de resultados
             document.getElementById("resultSummary").textContent =
                 `${encontrados.length} punto${encontrados.length === 1 ? "" : "s"} encontrado${encontrados.length === 1 ? "" : "s"}`;//actualiza el resumen de resultados
@@ -653,10 +674,6 @@
             mostrarPopupPilote(feature, feature.getGeometry().getCoordinates());
         }
 
-        const campos = [...new Set(puntos.flatMap(({feature}) =>//crea un arreglo de campos unicos para el filtro de atributo
-            Object.keys(feature.getProperties()).filter(key => key !== "geometry")//excluye el campo de geometria del arreglo de campos unicos
-        ))].sort((a,b) => a.localeCompare(b,"es"));//ordena el arreglo de campos unicos alfabeticamente segun el idioma español
-        campos.forEach(campo => atributo.add(new Option(campo, campo)));//agrega los campos unicos al filtro de atributo como opciones de seleccion
         atributo.value = "";//asigna el valor del filtro de atributo a vacio para que no se filtre por ningun atributo al inicio
         document.getElementById("torre").value = "";//asigna el valor del filtro de torre a vacio para que no se filtre por ninguna torre al inicio
         document.getElementById("fecha").textContent = new Date().toLocaleDateString("es-CO");//actualiza el contenido del elemento de fecha con la fecha actual en formato de fecha de Colombia
